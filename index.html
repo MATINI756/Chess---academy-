@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="theme-color" content="#14243a">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#14243a">
+<title>Chess Academy</title>
+<style>
+:root{--gold:#ffd166;--navy:#14243a;--cream:#f0d9b5;--brown:#b58863}
+*{box-sizing:border-box}
+body{margin:0;padding:16px;background:linear-gradient(145deg,#101c2d,#294765);font-family:Arial,sans-serif;color:#fff}
+main{max-width:560px;margin:auto}
+header{text-align:center;margin:5px 0 16px}
+h1{font-size:26px;color:var(--gold);margin:0 0 5px}
+.sub{color:#d8e2ef;font-size:14px;margin:0}
+.status{text-align:center;color:var(--gold);font-weight:bold;margin:12px 0}
+.board{display:grid;grid-template-columns:repeat(8,1fr);width:100%;border:5px solid #70451f;border-radius:5px;overflow:hidden;box-shadow:0 8px 22px #0005}
+.sq{aspect-ratio:1;display:flex;align-items:center;justify-content:center;position:relative;font-size:clamp(27px,8vw,49px);padding:0;touch-action:manipulation;user-select:none}
+.light{background:var(--cream)}.dark{background:var(--brown)}
+.sq.selected{background:#f5df42!important}
+.sq.target:after{content:"";width:23%;height:23%;border-radius:50%;background:#167d39;opacity:.85;position:absolute}
+.sq.capture:after{content:"";position:absolute;inset:3px;border:4px solid #167d39;border-radius:50%}
+.white{color:#fffdf4;text-shadow:1px 2px 2px #222;z-index:1}
+.black{color:#171717;text-shadow:0 1px 1px #fff;z-index:1}
+.panel{background:#fff;color:#202b38;padding:16px;border-radius:12px;margin-top:15px}
+.panel h2{font-size:19px;margin:0 0 8px;color:#18324d}
+.panel p{line-height:1.5;margin:8px 0}
+.buttons{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
+button{border:0;border-radius:8px;padding:11px 8px;font-weight:bold;background:var(--gold);color:#202b38;font-size:14px;touch-action:manipulation}
+button:active{transform:scale(.98)}
+.controls{display:flex;gap:8px;margin-top:12px}.controls button{flex:1}
+.small{font-size:12px;color:#526274}
+@media(max-width:360px){body{padding:8px}.buttons{grid-template-columns:repeat(2,1fr)}.sq{font-size:26px}}
+</style>
+</head>
+<body>
+<main>
+<header><h1>♟ CHESS ACADEMY</h1><p class="sub">Learn how every chess piece moves</p></header>
+<div class="status" id="status">Select any piece to explore its movement</div>
+<div class="board" id="board" aria-label="Chessboard"></div>
+<div class="controls">
+<button id="undo">↶ Undo</button><button id="reset">↻ Restart</button><button id="clear">Clear</button>
+</div>
+<section class="panel">
+<h2>Choose a lesson</h2>
+<p class="small">Tap a piece on the board, or choose a lesson below. Green dots show its available movement squares. This is a teaching board, not a two-player match.</p>
+<div class="buttons">
+<button data-piece="K">King ♔</button><button data-piece="Q">Queen ♕</button>
+<button data-piece="R">Rook ♖</button><button data-piece="B">Bishop ♗</button>
+<button data-piece="N">Knight ♘</button><button data-piece="P">Pawn ♙</button>
+</div>
+<div id="lesson"><h2>Welcome!</h2><p>Choose a chess piece to learn how it moves. Select a piece, then tap a highlighted square to demonstrate the move.</p></div>
+</section>
+</main>
+<script>
+const glyph={K:"♔",Q:"♕",R:"♖",B:"♗",N:"♘",P:"♙",k:"♚",q:"♛",r:"♜",b:"♝",n:"♞",p:"♟"};
+const info={
+ K:["KING ♔","The King moves one square in any direction: horizontally, vertically or diagonally. In a full chess game, it may not move onto a square attacked by an enemy piece."],
+ Q:["QUEEN ♕","The Queen moves any number of clear squares horizontally, vertically or diagonally. She cannot jump over another piece."],
+ R:["ROOK ♖","The Rook moves any number of clear squares horizontally or vertically. It cannot jump over pieces."],
+ B:["BISHOP ♗","The Bishop moves diagonally any number of clear squares. Each Bishop stays on the same square colour."],
+ N:["KNIGHT ♘","The Knight moves in an L-shape: two squares in one direction and one to the side. It is the only piece that can jump over other pieces."],
+ P:["PAWN ♙","A Pawn moves forward one square, or two squares from its starting square if both squares are clear. It captures diagonally forward. Pawns cannot move backward."]
+};
+const initial=[
+"rnbqkbnr","pppppppp","........","........",
+"........","........","PPPPPPPP","RNBQKBNR"
+];
+let board=initial.flatMap(row=>row.split(""));
+let selected=-1, targets=[], history=[];
+const el=document.getElementById("board");
+const side=p=>p==="."?0:(p===p.toUpperCase()?1:-1);
+const at=(r,c)=>r>=0&&r<8&&c>=0&&c<8;
+const idx=(r,c)=>r*8+c;
+function movesFrom(i){
+ const p=board[i]; if(p===".")return [];
+ const type=p.toUpperCase(), color=side(p),r=i>>3,c=i&7,out=[];
+ const add=(rr,cc)=>{if(!at(rr,cc))return false;let j=idx(rr,cc);if(side(board[j])===color)return false;if(board[j]==="k"||board[j]==="K")return false;out.push(j);return board[j]===".";};
+ if(type==="P"){
+  let step=color===1?-1:1, start=color===1?6:1;
+  if(at(r+step,c)&&board[idx(r+step,c)]==="."){add(r+step,c);if(r===start&&board[idx(r+2*step,c)]===".")add(r+2*step,c);}
+  for(let dc of [-1,1])if(at(r+step,c+dc)&&side(board[idx(r+step,c+dc)])===-color)add(r+step,c+dc);
+ }else if(type==="N"){
+  for(let [dr,dc] of [[-2,-1],[-2,1],[-1,-2],[-1,2],[1,-2],[1,2],[2,-1],[2,1]])add(r+dr,c+dc);
+ }else{
+  let dirs=[];
+  if(type==="B"||type==="Q")dirs.push([-1,-1],[-1,1],[1,-1],[1,1]);
+  if(type==="R"||type==="Q")dirs.push([-1,0],[1,0],[0,-1],[0,1]);
+  if(type==="K")dirs=[[-1,-1],[-1,0],[-1,1],[0,-1],[0,1],[1,-1],[1,0],[1,1]];
+  for(let [dr,dc] of dirs){let rr=r+dr,cc=c+dc;while(at(rr,cc)){let clear=add(rr,cc);if(type==="K"||!clear)break;rr+=dr;cc+=dc;}}
+ }
+ return out;
+}
+function render(){
+ el.innerHTML="";
+ for(let r=0;r<8;r++)for(let c=0;c<8;c++){
+  let i=idx(r,c),p=board[i],b=document.createElement("button");
+  b.className="sq "+((r+c)%2===0?"light":"dark");
+  if(i===selected)b.classList.add("selected");
+  if(targets.includes(i))b.classList.add(p==="."?"target":"capture");
+  b.innerHTML=p==="."?"":`<span class="${side(p)===1?"white":"black"}">${glyph[p]}</span>`;
+  b.setAttribute("aria-label",`${"abcdefgh"[c]}${8-r}${p==="."?" empty": " "+info[p.toUpperCase()][0]}`);
+  b.addEventListener("click",()=>tap(i));el.appendChild(b);
+ }
+}
+function explain(type){
+ let x=info[type];document.getElementById("lesson").innerHTML=`<h2>${x[0]}</h2><p>${x[1]}</p><p><b>Try it:</b> Tap a ${x[0].split(" ")[0].toLowerCase()} on the board to see its possible movement squares.</p>`;
+}
+function tap(i){
+ if(selected>=0&&targets.includes(i)){
+  history.push(board.slice());let p=board[selected];board[i]=p;board[selected]=".";
+  if(p.toUpperCase()==="P"&&((p==="P"&&i<8)||(p==="p"&&i>=56)))board[i]=p==="P"?"Q":"q";
+  selected=-1;targets=[];render();document.getElementById("status").textContent="Move demonstrated. Select another piece.";return;
+ }
+ if(board[i]!=="."){selected=i;targets=movesFrom(i);explain(board[i].toUpperCase());document.getElementById("status").textContent=targets.length?`${info[board[i].toUpperCase()][0]}: ${targets.length} highlighted destination(s)`:"No available moves from this square.";render();return;}
+ selected=-1;targets=[];render();
+}
+document.querySelectorAll("[data-piece]").forEach(b=>b.addEventListener("click",()=>{
+ let t=b.dataset.piece;explain(t);
+ let found=board.findIndex(p=>p!=="."&&p.toUpperCase()===t);
+ if(found>=0){selected=found;targets=movesFrom(found);render();document.getElementById("status").textContent="Selected "+info[t][0]+". Tap a highlighted square.";}
+ else document.getElementById("status").textContent="No "+info[t][0]+" remains on the board.";
+}));
+document.getElementById("undo").onclick=()=>{if(history.length){board=history.pop();selected=-1;targets=[];render();document.getElementById("status").textContent="Previous position restored.";}}
+document.getElementById("reset").onclick=()=>{board=initial.flatMap(x=>x.split(""));history=[];selected=-1;targets=[];render();document.getElementById("status").textContent="Starting position restored.";document.getElementById("lesson").innerHTML="<h2>Welcome!</h2><p>Choose a chess piece to learn how it moves.</p>";}
+document.getElementById("clear").onclick=()=>{selected=-1;targets=[];render();document.getElementById("status").textContent="Selection cleared.";}
+render();
+if ("serviceWorker" in navigator) { window.addEventListener("load", () => navigator.serviceWorker.register("./sw.js").catch(() => {})); }
+</script>
+</body>
+</html>
